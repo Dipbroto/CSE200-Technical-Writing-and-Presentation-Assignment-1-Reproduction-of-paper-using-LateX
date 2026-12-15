@@ -1,0 +1,31 @@
+\section{Introduction}
+
+Recent advances in Transformer architectures have fundamentally transformed the landscape of multimodal learning and sequence modeling \cite{vaswani2017attention, raffel2020t5}. Human communication is inherently rich and complex, extending far beyond spoken words. During a typical conversation, individuals naturally combine verbal language with an intricate array of non-verbal cues, including facial expressions, synchronized hand gestures, and dynamic body postures. These modalities operate together to convey emotions, emphasize important points, and provide valuable contextual information. Consequently, as digital humans, virtual assistants, and immersive virtual reality environments become increasingly prevalent, enabling computational models to jointly understand and generate such coordinated multimodal behaviors has become an important research challenge.
+
+Recent developments in deep generative learning have significantly accelerated progress in 3D human motion generation. State-of-the-art frameworks are capable of synthesizing highly realistic body movements from cross-modal inputs such as natural language descriptions \cite{petrovich2022temos, tevet2023human} and continuous speech signals. Conversely, complementary models have been developed for motion understanding tasks, translating complex human motion sequences back into descriptive natural language.
+
+Despite these individual successes, a significant architectural gap remains. Most existing approaches are designed for isolated tasks and rely on a single input modality. For example, a model trained specifically for speech-driven gesture generation cannot naturally perform motion captioning or text-to-motion synthesis without substantial architectural modifications or additional training. This task-specific design isolates different motion datasets and prevents models from fully exploiting the rich relationships that exist among speech, text, and human motion.
+
+To overcome these limitations, the reviewed paper proposes a unified framework~\textit{(Fig.~\ref{fig:framework_overview})} that models speech, text, and 3D human motion within a single autoregressive language modeling paradigm. Rather than treating each understanding and generation task independently, the framework converts all modalities into a shared tokenized representation, enabling cross-modal translation among verbal and non-verbal information through a unified Transformer-based architecture.
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\linewidth]{figures/figure1.png}
+    \Description{Overview of the proposed multimodal language model that converts audio, text, and full-body motion into a unified token representation for multiple downstream tasks.}
+    \caption{Overview of the proposed unified framework. Audio, text, and compositional motion tokens are transformed into a shared token space, allowing a single language model to perform multiple motion understanding and generation tasks.}
+    \label{fig:framework_overview}
+\end{figure}
+
+A key contribution of the proposed framework is its multi-stage multimodal pre-training strategy. Since datasets containing synchronized speech, text, and high-quality 3D motion are expensive and difficult to collect, the framework employs both spatial and temporal masking objectives during pre-training. This strategy enables the model to learn meaningful semantic relationships between verbal and non-verbal modalities using partially paired or unpaired datasets before downstream fine-tuning. Consequently, the model demonstrates strong data efficiency, achieving competitive or superior performance while requiring substantially less task-specific training data.
+
+Extensive experimental evaluations demonstrate that the proposed framework achieves state-of-the-art performance on co-speech gesture generation benchmarks. Beyond quantitative improvements, the unified architecture enables several novel applications, including editable gesture generation conditioned on both speech and textual prompts, as well as emotion prediction directly from body motion. These results highlight the effectiveness of representing human motion as an integral component of a unified multimodal language model.
+
+In summary, the primary contributions examined in this report are:
+
+\begin{itemize}
+    \item \textbf{Unified Language Formulation:} A unified framework that represents speech, text, and full-body 3D motion—including body, hand, and facial movements—within a shared tokenized language space, supporting both motion understanding and generation using a single model.
+
+    \item \textbf{Compositional Tokenization Strategy:} An efficient motion tokenization approach that decomposes full-body movements into multiple codebooks, enabling localized motion representation while avoiding the high dimensionality of conventional full-body encoding.
+
+    \item \textbf{Cross-Modal Pre-training:} A multimodal pre-training strategy based on spatial and temporal masking objectives, allowing the model to effectively learn relationships among heterogeneous modalities while reducing the amount of downstream supervision required.
+\end{itemize}

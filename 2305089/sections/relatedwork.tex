@@ -1,0 +1,31 @@
+\section{Related Work}
+
+\subsection{Speech-Driven Gesture Generation}
+
+Synthesizing realistic human movements directly from acoustic speech signals has been an active research area in computer animation and digital character generation. Early deep learning approaches primarily relied on statistical or deterministic mappings, employing Recurrent Neural Networks (RNNs) and Generative Adversarial Networks (GANs) to translate acoustic features, such as Mel-frequency cepstral coefficients (MFCCs), into body joint movements. While these methods successfully captured basic rhythmic synchronization, they frequently suffered from mode averaging, producing repetitive or less expressive motions.
+
+More recently, research has shifted toward probabilistic frameworks based on Diffusion Models and Transformer architectures to better capture the complex and non-deterministic relationship between speech and non-verbal behavior. Representative systems such as EMAGE and related speech-driven motion generation models have significantly improved the realism and physical plausibility of co-speech gestures. Despite these advances, a fundamental limitation remains: these approaches are highly task-specific. Designed exclusively for speech-to-motion generation, they cannot naturally perform motion understanding, motion captioning, or text-guided editing without substantial architectural modifications and additional training.
+
+\subsection{Text-to-Motion Synthesis}
+
+A parallel research direction focuses on generating 3D human motions conditioned on natural language descriptions \cite{petrovich2022temos}. Inspired by recent successes in text-to-image generation, this area has rapidly adopted Motion Diffusion Models (MDM) \cite{tevet2023human} and latent diffusion frameworks for motion synthesis. Trained on large-scale paired datasets such as HumanML3D \cite{guo2022tm2t}, these methods learn to transform semantic textual representations into realistic human motion trajectories.
+
+Although these approaches provide intuitive user control over high-level actions (e.g., ``a person walking in a circle''), they generally rely on static textual prompts. Consequently, they lack the temporal granularity required to capture continuous conversational dynamics, speech rhythm, and subtle expressive cues. This limitation restricts their applicability in real-world communication scenarios where verbal and non-verbal behaviors must remain tightly synchronized.
+
+\subsection{Discrete Motion-Language Modeling}
+
+Inspired by the remarkable success of autoregressive language models, recent studies have explored representing human motion as a language modality. These approaches typically employ Neural Discrete Representation Learning using Vector Quantized Variational Autoencoders (VQ-VAE) \cite{van2017neural} to convert continuous 3D motion sequences into discrete token representations. Once discretized, motion sequences can be modeled using standard Transformer architectures trained with conventional language modeling objectives.
+
+Systems such as MotionGPT \cite{jiang2024motiongpt} demonstrate that representing motion as discrete tokens enables a unified framework capable of performing multiple tasks, including text-to-motion generation and motion captioning. Nevertheless, these methods remain largely confined to interactions between textual descriptions and full-body motion. They typically ignore speech signals as well as detailed facial expressions and hand articulations, leaving an important gap in comprehensive multimodal communication modeling.
+
+\subsection{Multimodal Large Language Models}
+
+Recent advances in Large Language Models (LLMs) have significantly expanded their multimodal capabilities beyond natural language processing to include vision, audio, and other sensory modalities \cite{raffel2020t5}. By projecting heterogeneous data into a shared token space, these models enable powerful cross-modal reasoning, zero-shot transfer, and unified representation learning across diverse domains.
+
+Despite their impressive versatility, extending LLMs to high-fidelity 3D human motion remains a challenging problem. Human motion possesses complex spatial structures and fine-grained temporal dependencies that differ substantially from conventional textual sequences. Simple projection strategies often fail to preserve detailed motion characteristics, resulting in the loss of subtle hand articulations, facial expressions, and synchronization with speech.
+
+\subsection{Identified Research Gap}
+
+A review of existing literature reveals a persistent structural divide in multimodal human motion modeling. Most current approaches focus on either speech-driven gesture generation or text-conditioned motion synthesis using separate task-specific architectures. Consequently, they are unable to fully exploit the complementary relationships among speech, text, facial expressions, hand gestures, and full-body movements.
+
+The reviewed paper addresses these limitations by proposing a unified multimodal language model that represents speech, text, and full-body human motion within a shared token space. By treating verbal and non-verbal communication as complementary modalities, the framework enables both motion understanding and motion generation through a single architecture, providing a more flexible foundation for cross-modal learning.

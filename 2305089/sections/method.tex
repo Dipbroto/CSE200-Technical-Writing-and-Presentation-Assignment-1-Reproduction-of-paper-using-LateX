@@ -1,0 +1,93 @@
+\section{Method}
+
+\subsection{Preliminaries}
+We use the neutral SMPL-X \cite{pavlakos2019expressive} body model including the FLAME \cite{li2017learning} face model. This model is parameterized by per-person body shape $\beta \in \mathbb{R}^{T \times 300}$, 55 joint pose $\mathbf{g} \in \mathbb{R}^{T \times 55 \times 3}$, facial expression $\psi \in \mathbb{R}^{T \times 100}$, and global body translation $\gamma \in \mathbb{R}^{T \times 3}$, where $T$ is the frame number.
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\textwidth]{figures/figure2.png}
+    \Description{Overview of the proposed multimodal tokenization and unified language modeling framework.}
+    \caption{Overview of the proposed framework. Speech, text, and human motion are first converted into modality-specific discrete tokens, which are then combined into a unified multimodal vocabulary for pre-training and downstream tasks.}
+    \label{fig:method_overview}
+\end{figure}
+
+\subsection{Tokenization}
+In order for our model to take various modalities as input (audio, text, and motion), we first tokenize different modalities with modality-specific tokenizers, and then combine them into a multimodal vocabulary~\textit{(Fig.~\ref{fig:method_overview})}.
+
+\noindent\textbf{Compositional Body Motion Tokenization.} Following the motion representation approach in EMAGE \cite{liu2024emage}, we divide the body into four parts with a 6D rotation representation: 9 joints forming the lower-body $\mathbf{g}_l \in \mathbb{R}^{T \times 54}$, 13 joints forming the upper-body $\mathbf{g}_u \in \mathbb{R}^{T \times 78}$, 30 joints forming the hands $\mathbf{g}_h \in \mathbb{R}^{T \times 180}$, and 1 joint along with 100 expression parameters representing the face $\mathbf{g}_f \in \mathbb{R}^{T \times 106}$. Collectively, the motion space is represented as $G = \{\mathbf{g}_f, \mathbf{g}_h, \mathbf{g}_u, \mathbf{g}_l\}$. Notably, we avoid using the commonly adopted HumanML3D representation (H3D-Format) in text-to-motion tasks, as it predominantly focuses on skeletal movement, emphasizing swinging motions while overlooking twisting rotations of body parts—an essential aspect for effectively conveying body language.
+
+With this compositional representation, we train four separate VQ-VAEs to tokenize the body pose for each part. Each VQ-VAE encoder $\mathcal{E}$ applies a four-layer temporal convolutional network (TCN) to extract continuous latent motion features $\mathbf{z}^{1:T} = \mathcal{E}(\mathbf{g}^{1:T})$. This encoded representation $\mathbf{z}^{1:T}$ is quantized using:
+\begin{equation}
+    \mathbf{q}^t = \mathcal{Q}(\mathbf{z}^t) := \arg\min_{\mathbf{q}^k \in Q} \left\| \mathbf{z}^t - \mathbf{q}^k \right\|^2
+\end{equation}
+where $\mathbf{q}^t$ is the discrete code in the codebook representing the encoded $\mathbf{z}^t$. Collectively, the quantized motion latent space is $Q = \{\mathbf{q}_f, \mathbf{q}_h, \mathbf{q}_u, \mathbf{q}_l\}$. Each VQ-VAE decoder $\mathcal{D}$ decodes the quantized motion $\mathbf{q}^{1:T}$ back into the motion space $\hat{\mathbf{g}}^{1:T} = \mathcal{D}(\mathbf{q}^{1:T})$ and applies the following reconstruction losses:
+\begin{equation}
+    \mathcal{L}_{\text{total}} = \mathcal{L}_{\text{rec}}(\mathbf{g}, \hat{\mathbf{g}}) + \mathcal{L}_{\text{vel}}(\mathbf{g}', \hat{\mathbf{g}}') + \mathcal{L}_{\text{acc}}(\mathbf{g}'', \hat{\mathbf{g}}'') + \mathcal{L}_{\text{mrec}}(\mathbf{g}, \hat{\mathbf{g}}) + \mathcal{L}_{\text{mvel}}(\mathbf{g}', \hat{\mathbf{g}}') + \mathcal{L}_{\text{macc}}(\mathbf{g}'', \hat{\mathbf{g}}'') + \mathcal{L}_{\text{comm}}(\mathbf{g}, \mathbf{q})
+\end{equation}
+where $\hat{\mathbf{g}}'$ and $\mathbf{g}'$ represent the velocity of $\hat{\mathbf{g}}$ and $\mathbf{g}$, while $\hat{\mathbf{g}}''$ and $\mathbf{g}''$ represent their acceleration. For lower-body, upper-body, and hands VQ-VAEs, pose reconstruction loss $\mathcal{L}_{\text{rec}}$ is a Geodesic loss. For the face VQ-VAE, $\mathcal{L}_{\text{rec}}$ is an $\ell_2$ loss. Pose velocity/acceleration losses $\mathcal{L}_{\text{vel}}$ and $\mathcal{L}_{\text{acc}}$ are $\ell_1$ losses. Mesh reconstruction loss $\mathcal{L}_{\text{mrec}}$ is an $\ell_2$ loss. Mesh velocity/acceleration losses $\mathcal{L}_{\text{mvel}}$ and $\mathcal{L}_{\text{macc}}$ are $\ell_1$ losses. Codebook commitment loss $\mathcal{L}_{\text{comm}}$ is an $\ell_2$ loss. Vertices of the SMPLX-2020 mesh computed from the pose $\mathbf{g}$ and $\hat{\mathbf{g}}$ are used to compute mesh losses.
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\linewidth]{figures/figure3.png}
+    \Description{Compositional body motion tokenization into face, hands, upper body, and lower body.}
+    \caption{Compositional motion tokenization. Full-body motion is divided into four semantic regions, each encoded independently using a dedicated VQ-VAE before being merged into the unified multimodal vocabulary.}
+    \label{fig:motion_tokenization}
+\end{figure}
+
+\noindent\textbf{Speech Tokenization.} Similar to the motion modality, speech data is also continuous by nature. To facilitate speech training within a language model, we used HuBERT \cite{hsu2021hubert} to represent audio streams as discrete tokens. In this work, audio input is sampled at 16~kHz, resulting in $\mathbf{a} \in \mathbb{R}^{T \times s}$, where $s$ represents the audio frame rate after quantization. HuBERT further downsamples audio by a factor of 320, resulting in $s = 50$. This frame rate, compared to the typical motion frame rate of 30~fps, provides an acceptable input token length for language models. The resulting audio token space is noted as $A = \{\mathbf{a}\}$.
+
+\noindent\textbf{Text Tokenization.} Following previous work, we use SentencePiece to tokenize text inputs and outputs into WordPiece tokens for the language model, with a vocabulary of 32,000 wordpieces inherited from the T5 language model, which can be represented as $W = \{\mathbf{w}\}$. This vocabulary enables the model to process a fixed set of predetermined languages. Additionally, we extend the vocabulary with several multimodal tokens to support multi-modal inputs.
+
+\noindent\textbf{Multimodal Vocabulary.} Altogether, we have a combined token space defined as $M := Q \cup A \cup W \cup C = \{\mathbf{q}_f, \mathbf{q}_h, \mathbf{q}_u, \mathbf{q}_l, \mathbf{a}, \mathbf{w}\}$. Each modality-specific tokenizer outputs its modality-specific vocabulary. To build a unified language model that can process these different modalities, we need to combine these vocabularies into a joint vocabulary. Since the language model is pre-trained with the text modality, we choose to extend the original text vocabulary $V_t = \{v_t^i\}_{i=1}^{K_t}$ with vocabularies from other modalities, including audio $V_a = \{v_a^i\}_{i=1}^{K_a}$, face $V_f = \{v_f^i\}_{i=1}^{K_f}$, hands $V_h = \{v_h^i\}_{i=1}^{K_h}$, upper body $V_u = \{v_u^i\}_{i=1}^{K_u}$, and lower body $V_l = \{v_l^i\}_{i=1}^{K_l}$ following previous work. In particular, the motion vocabulary is defined as a combination of four body-part vocabularies: $V_m = \{v_f^i, v_h^i, v_u^i, v_l^i\}_{i=1}^{K_m}$. Additionally, each modality-specific vocabulary includes special tokens for boundary recognition, such as \texttt{</soa>} and \texttt{</eoa>} to indicate the start and end of an audio sequence. As a result, all modalities can be represented in a unified format with one joint multimodal vocabulary $V = \{V_t, V_a, V_f, V_h, V_u, V_l\}$.
+
+\subsection{Pre-training for Modality Alignment}
+Existing motion generation models rely heavily on paired data to train downstream tasks. Yet, collecting high-quality paired motion data is both costly and time-consuming while there exists a large amount of unpaired data of each modality that can be explored. Inspired by this, we introduce our generative pre-training strategy, as shown in Fig. 3. More specifically, we implement two types of modality alignment during the pre-training stage: compositional motion alignment and audio-text alignment that are detailed below.
+
+\noindent\textbf{Compositional Body Motion Alignment.} Our body motion is inherently compositional, i.e., different body parts move in accordance. For example, when we are happy, our faces express smiles and our gestures tend to become more positive. The correlation between different body part motions is universal, transcending cultural boundaries. This shared prior forms the basis of our approach. To explore this correspondence, we consider two types of motion alignment tasks: spatial and temporal.
+
+\begin{itemize}
+    \item \textbf{Spatial:} To model the correlation between these different body parts, we train the model to take a randomly selected combination of body parts (e.g., upper or upper + face) and predict another randomly selected combination of body parts (e.g., lower or lower + hand). This helps our model learn the spatial relations between body parts. Below is one example template that defines task prompts, conditions, and answers. The model takes both prompts and conditions as input and is expected to output the answer.
+    \begin{flushleft}
+    \fbox{
+    \begin{minipage}{0.95\linewidth}
+    \textbf{Task Prompts:} Translate upper to lower body. \\
+    \textbf{Conditions:} Upper Body Tokens $V_{\text{condition}} = \{v_u^i \in V_u \mid i \in \{\text{sequence token index}\}\}$ \\
+    \textbf{Answer:} Lower Body Tokens $V_{\text{Answer}} = \{v_l^i \in V_l \mid i \in \{\text{sequence token index}\}\}$
+    \end{minipage}
+    }
+    \end{flushleft}
+    
+    \item \textbf{Temporal:} Predicting how motion changes as a function of time is also an important self-supervision, which enables the model to capture the temporal evolution of motion. We model this by randomly masking off certain motion frames to help the model learn the temporal priors of motion.
+    \begin{flushleft}
+    \fbox{
+    \begin{minipage}{0.95\linewidth}
+    \textbf{Task Prompts:} Translate mask to unmasked motion. \\
+    \textbf{Conditions:} Masked Tokens $V_{\text{condition}} = \{v_m^i \in V_m \mid i \in \{\text{masked sequence token index}\}\}$ \\
+    \textbf{Answer:} Unmasked Motion Tokens $V_{\text{Answer}} = \{v_m^i \in V_m \mid i \in \{\text{motion sequence token index}\}\}$
+    \end{minipage}
+    }
+    \end{flushleft}
+\end{itemize}
+
+\noindent\textbf{Audio-text Alignment.} In addition to the motion modality, we also design translation tasks between audio and text modalities, leveraging the abundance of available data. These tasks follow the format of ``predicting modality Y from modality X''. For example, ``predicting text from audio'' should help the model's performance in ``predicting motion from audio'' by mapping the audio embeddings into the well-pre-trained text embedding space.
+
+\subsection{Post-training with Instruction Following}
+After pre-training, the model gains an understanding of the underlying grammar and syntax within motion modality's vocabulary and good alignment between audio and text modalities. We then fine-tune the model with paired data on downstream tasks such as co-speech gesture generation or text-to-motion generation. To enable the model to perform desired downstream tasks while following natural human instructions, we construct a multi-task instruction-following template by formatting several key tasks such as audio-to-motion, text-to-motion, and emotion-to-motion into instructions. Specifically, for each task, we compose dozens of different instruction templates, resulting in more than one thousand different tasks, each having a unique instruction prompt. An example of our instruction template is shown below:
+\begin{flushleft}
+\fbox{
+\begin{minipage}{0.95\linewidth}
+\textbf{Task Prompts:} Based on $\mathbf{<Audio\_Placeholder>}$, generate a full-body movement sequence involving face, hands, upper body, and lower body that matches the audio's rhythm. \\
+\textbf{Conditions:} Audio Tokens $V_{\text{condition}} = \{v_a^i \in V_a \mid i \in \{\text{audio sequence token index}\}\}$ \\
+\textbf{Answer:} Unmasked Motion Tokens $V_{Answer} = \{v_m^{i} \in V \mid i \in \{\text{motion sequence token index}\} \}$
+\end{minipage}
+}
+\end{flushleft}
+
+\subsection{Language Model Training Details}
+Our model leverages a 220M pre-trained Flan-T5-Base model \cite{raffel2020t5} with an encoder-decoder transformer structure to address the conditional generation task. Through our shared multimodal vocabulary $V$, every input modality is represented as ``text'' tokens, allowing us to fully leverage the original T5 model for each conditional generation task. Specifically, with constructed modality latent codebook indices—such as index 8 of the upper body codebook—the upper body can be formatted as \texttt{"<upper\_8>"}. Thus, the input can be converted into a sequence of tokens $S_i = \{s_i^k\}_{k=1}^{L}$, where $s_i \in V$ and $L_i$ represents the input length. Similarly, the model outputs a sequence of tokens $S_o = \{s_o^k\}_{k=1}^{L}$, with a fixed input/output token length and $s_o \in V$.
+
+Since our model is an encoder-decoder architecture, we set a maximum input length of 512. We specify modalities with start and stop tokens. Following the original T5 implementation, the sequence of tokens is sent to the encoder, and the decoder then performs next-token predictions in an autoregressive manner at each step. The training objective can be formulated as follows:
+\begin{equation}
+    \mathcal{L}_{\text{LM}} = - \sum_{k=0}^{L_t-1} \log p_{\theta}(s_t^k \mid s_t^{<k}, s_i)
+\end{equation}
+where $S_i$ represents each token within the input sequence, serving as the index in our unified vocabulary $V$. Through next-token prediction, our model learns the underlying distribution of each modality, enabling the accurate and meaningful generation of target ``words''. For both pre-training and post-training, we finetune the model's entire weights instead of performing low-rank adaptation (LORA) since our goal is to maximally align each modality.
